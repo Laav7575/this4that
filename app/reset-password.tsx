@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { StyleSheet, Text, View } from 'react-native';
@@ -72,7 +73,15 @@ export default function ResetPassword() {
     <Screen>
       <View style={{ height: insets.top }} />
       <View style={styles.hero}>
-        <Text style={styles.brand}>This4That</Text>
+        <View style={styles.brandRow}>
+          <Image
+            source={require('../assets/icons/this4that-logo.png')}
+            accessibilityLabel=""
+            contentFit="contain"
+            style={styles.brandLogo}
+          />
+          <Text style={styles.brand}>This4That</Text>
+        </View>
         <Text accessibilityRole="header" style={styles.title}>New password</Text>
         <Text style={styles.subtitle}>Choose a new password for your account.</Text>
       </View>
@@ -121,6 +130,8 @@ export default function ResetPassword() {
 
 const styles = StyleSheet.create({
   hero: { backgroundColor: theme.colors.highlight, borderRadius: theme.radius.lg, padding: theme.spacing.xxl, gap: theme.spacing.md },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  brandLogo: { width: 32, height: 31 },
   brand: { ...theme.typography.heading, color: theme.colors.text },
   title: { ...theme.typography.heading, fontSize: 40, lineHeight: 44, color: theme.colors.text },
   subtitle: { ...theme.typography.body, fontSize: 15, lineHeight: 22, color: theme.colors.text },
