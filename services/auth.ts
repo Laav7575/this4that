@@ -41,3 +41,10 @@ export async function updatePassword(password: string) {
   const { error } = await getSupabase().auth.updateUser({ password });
   if (error) throw error;
 }
+
+export async function markProfilePromptCompleted(userMetadata: Record<string, unknown>) {
+  const { error } = await getSupabase().auth.updateUser({
+    data: { ...userMetadata, profile_prompt_completed: true },
+  });
+  if (error) throw error;
+}

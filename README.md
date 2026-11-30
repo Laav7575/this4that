@@ -26,6 +26,7 @@ iOS requires macOS/Xcode for the simulator; Android requires Android Studio and 
 - `app/index.tsx`: redirects to Login; Login can continue to Home with no real authentication.
 - `app/(tabs)/_layout.tsx`: Home, Messages, and My Profile bottom tabs. Search and filters are available from Home; `/search` redirects to `/home`.
 - Routes: `/login`, `/home`, `/search` (redirect), `/messages`, `/profile`, `/post/new`, `/post/:id`, `/chat/:id`, `/user/:id`.
+- After accepting terms, users without profile details see a prompt. Users can skip for now and will be prompted again on a later sign-in until they save and continue. The completion is recorded in Supabase user metadata; details can still be edited later from My Profile.
 - `components/ui`: Button (primary/secondary, disabled/loading), Input (controlled values, labels, errors, TextInput props), Card (optional press), Avatar (image or initials, failed-image fallback).
 - `components/Screen.tsx`: safe areas, scroll/keyboard support, horizontal padding, desktop maximum width.
 - `constants/theme.ts`: centralized Figma values; provenance and deliberate conventions in `docs/design.md`.
