@@ -11,6 +11,7 @@ import { deletePost, getPost, getProfile, setPostCompleted } from '../../service
 import type { PostRow, ProfileRow } from '../../types/database';
 
 import { getMyUserId } from '../../services/profileData';
+import { CompletePostAction } from '../../components/reviews/CompletePostAction';
 import { ConfirmAction } from '../../components/ui/ConfirmAction';
 
 type Status = 'loading' | 'ready' | 'missing' | 'error';
@@ -257,7 +258,8 @@ export default function PostDetails() {
       </View>
 
       {post.completed_at && <Text style={styles.body}>This post has been marked fulfilled by its owner.</Text>}
-      {viewerId === post.author_id ? <ConfirmAction
+      {viewerId === post.author_id ? !post.completed_at ? <CompletePostAction postId={post.id}
+        onCompleted={updated => setLoaded(current => current.id === updated.id ? { ...current, post: updated } : current)} /> : <ConfirmAction
         label={post.completed_at ? 'Reopen post' : 'Mark as complete'}
         description={post.completed_at
           ? 'This post will be active again. Your conversations will keep their current status.'

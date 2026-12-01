@@ -231,13 +231,99 @@ await asUser(a, async () => {
   await assert.rejects(db.query('select set_post_completed($1,null)',[post]));
   await assert.rejects(db.query('select set_conversation_closed($1,null)',[canonical]));
 });
+// Reviews are authorized by completion + a two-way conversation, not client claims.
+await db.exec(await readFile(new URL('../supabase/migrations/202611240001_reviews.sql', import.meta.url), 'utf8'));
+await asUser(a, async () => {
+  assert.equal((await db.query('select can_review($1,$2,$3) as eligible', [canonical,post,b])).rows[0].eligible, false);
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Too early')",[canonical,post,b]));
+  await db.query('select set_post_completed($1,true)',[post]);
+  await db.query('select create_conversation($1,$2)',[b,post]);
+  assert.equal((await db.query('select can_review($1,$2,$3) as eligible',[canonical,post,b])).rows[0].eligible, true);
+  await assert.rejects(db.query("select submit_review($1,$2,$3,6,'Invalid')",[canonical,post,b]));
+  await assert.rejects(db.query("select submit_review($1,$2,$3,null,'Invalid')",[canonical,post,b]));
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,$4)",[canonical,post,b,'x'.repeat(1001)]));
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Self')",[canonical,post,a]));
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Unrelated')",[canonical,post,outsider]));
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Wrong post')",[canonical,wildcardPost,b]));
+  await assert.rejects(db.query("insert into reviews(post_id,conversation_id,reviewer_id,reviewee_id,rating,post_title) values($1,$2,$3,$4,5,'Fake')",[post,canonical,b,a]));
+  const first = (await db.query("select * from submit_review($1,$2,$3,5,'  Helpful and on time  ')",[canonical,post,b])).rows[0];
+  assert.equal(first.reviewer_id,a); assert.equal(first.comment,'Helpful and on time');
+  const retry = (await db.query("select * from submit_review($1,$2,$3,1,'Changed my mind')",[canonical,post,b])).rows[0];
+  assert.equal(retry.id,first.id); assert.equal(retry.rating,5);
+  await assert.rejects(db.query('update reviews set rating=1 where id=$1',[first.id]));
+  await assert.rejects(db.query('delete from reviews where id=$1',[first.id]));
+});
+await asUser(b, async () => {
+  await db.query('select set_conversation_closed($1,true)',[canonical]);
+  await db.query("select submit_review($1,$2,$3,4,'Great exchange')",[canonical,post,a]);
+  assert.equal((await db.query('select * from reviews where reviewee_id=$1',[a])).rows.length,1);
+});
+await asUser(outsider, async () => {
+  assert.equal((await db.query('select * from reviews')).rows.length,2);
+  const summary = (await db.query('select * from get_review_summary($1)',[b])).rows[0];
+  assert.equal(Number(summary.review_count),1); assert.equal(Number(summary.average_rating),5);
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Intrusion')",[canonical,post,a]));
+});
+for (const user of [unconfirmed, nonstudent]) await asUser(user, async () => {
+  assert.equal((await db.query('select * from reviews')).rows.length,0);
+  assert.equal(Number((await db.query('select * from get_review_summary($1)',[a])).rows[0].review_count),0);
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Invalid user')",[canonical,post,a]));
+});
+const oneSided = await asUser(a, async () => (await db.query('select create_conversation($1,$2) as id',[outsider,post])).rows[0].id);
+await asUser(a, async () => {
+  await db.query("insert into messages(conversation_id,sender_id,content) values($1,$2,'Hello')",[oneSided,a]);
+  assert.equal((await db.query('select can_review($1,$2,$3) as eligible',[oneSided,post,outsider])).rows[0].eligible,false);
+});
+await asUser(outsider, async () => {
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'No exchange yet')",[oneSided,post,a]));
+  await db.query("insert into messages(conversation_id,sender_id,content) values($1,$2,'Thanks')",[oneSided,outsider]);
+  await db.query("select submit_review($1,$2,$3,2,'Needs improvement')",[oneSided,post,a]);
+});
+await asUser(a, async () => {
+  const summary = (await db.query('select * from get_review_summary($1)',[a])).rows[0];
+  assert.equal(Number(summary.review_count),2); assert.equal(Number(summary.average_rating),3);
+  await db.query('select set_post_completed($1,false)',[post]);
+  assert.equal((await db.query('select * from reviews')).rows.length,3);
+  await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Reopened')",[oneSided,post,outsider]));
+});
+// Mandatory completion cannot be bypassed, and failed review writes roll back status.
+await db.exec(await readFile(new URL('../supabase/migrations/202612010001_required_completion_review.sql', import.meta.url), 'utf8'));
+await asUser(a, async () => {
+  await assert.rejects(db.query('select set_post_completed($1,true)', [post]));
+  assert((await db.query('select * from get_completion_targets($1)', [post])).rows.some(r => r.reviewee_id === b));
+  for (const [rating, comment, recipient] of [[0,'Feedback',b],[5,'   ',b],[5,'x'.repeat(1001),b],[5,'Self',a]]) {
+    await assert.rejects(db.query('select complete_post_with_review($1,$2,$3,$4,$5)', [canonical,post,recipient,rating,comment]));
+    assert.equal((await db.query('select completed_at from posts where id=$1',[post])).rows[0].completed_at,null);
+  }
+  const result = (await db.query("select * from complete_post_with_review($1,$2,$3,5,'Helpful and on time')",[canonical,post,b])).rows[0];
+  assert(result.completed_at);
+  assert.equal((await db.query('select * from reviews')).rows.length,3);
+  await db.query('select set_post_completed($1,false)',[post]);
+  // This participant has not yet received an owner review: publish and complete together.
+  await db.query("select complete_post_with_review($1,$2,$3,4,'Thanks for your help')",[oneSided,post,outsider]);
+  assert.equal((await db.query('select * from reviews')).rows.length,4);
+});
+await asUser(b, async () => {
+  assert.equal((await db.query('select * from get_completion_targets($1)',[post])).rows.length,0);
+  await assert.rejects(db.query("select complete_post_with_review($1,$2,$3,5,'Not owner')",[canonical,post,a]));
+});
+// Deleting the listing or chat must not erase earned reviews.
+await db.query('delete from posts where id=$1',[post]);
+await db.query('delete from conversations where id=$1',[canonical]);
+assert.equal((await db.query('select * from reviews')).rows.length,4);
+assert((await db.query('select post_id, post_title from reviews')).rows.every(r => r.post_id === null && r.post_title));
 await db.exec('set role anon');
 await assert.rejects(db.query('select set_post_completed($1,true)',[post]));
 await assert.rejects(db.query('select set_conversation_closed($1,true)',[canonical]));
+await assert.rejects(db.query('select * from reviews'));
+await assert.rejects(db.query('select get_review_summary($1)',[a]));
+await assert.rejects(db.query("select submit_review($1,$2,$3,5,'Anonymous')",[canonical,post,b]));
+await assert.rejects(db.query('select get_completion_targets($1)',[post]));
+await assert.rejects(db.query("select complete_post_with_review($1,$2,$3,5,'Anonymous')",[canonical,post,b]));
 await assert.rejects(db.query('select * from profiles'));
 await assert.rejects(db.query('select * from get_post_categories()'));
 await assert.rejects(db.query('select create_conversation($1)',[b]));
 await db.exec('reset role');
 assert(!(await db.query("select column_name from information_schema.columns where table_name='profiles'")).rows.some(r=>['email','uw_verified'].includes(r.column_name)));
 await db.close();
-console.log('PASS: independent completion/closure, reopen, closed-chat send rejection, status authorization, duplicate-history merge, per-person reuse across posts and directions, separate pairs, migration, ownership, confirmed Waterloo access, participant isolation, sender spoofing, membership escalation, anonymous denial, and private email separation, and terms acceptance permissions and retries.');
+console.log('PASS: review eligibility, reciprocal reviews, retry uniqueness, rating aggregation, review preservation, independent completion/closure, reopen, closed-chat send rejection, status authorization, duplicate-history merge, per-person reuse across posts and directions, separate pairs, migration, ownership, confirmed Waterloo access, participant isolation, sender spoofing, membership escalation, anonymous denial, and private email separation, and terms acceptance permissions and retries.');

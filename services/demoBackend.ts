@@ -32,6 +32,7 @@ const participants: ParticipantRow[] = [
   { conversation_id: 'pets-chat', user_id: DEMO_USER_ID }, { conversation_id: 'pets-chat', user_id: 'aisha' },
 ];
 const messages: MessageRow[] = [
+  { id: 'baking-0', conversation_id: 'baking-chat', sender_id: DEMO_USER_ID, content: 'Happy to help with the cookies!', timestamp: minutesAgo(8) },
   { id: 'baking-1', conversation_id: 'baking-chat', sender_id: 'maya', content: 'Thanks for helping with the cookies! They turned out great.', timestamp: minutesAgo(5) },
   { id: 'm1', conversation_id: 'moving-chat', sender_id: DEMO_USER_ID, content: 'Hi Jordan! I can help carry the desk on Saturday.', timestamp: minutesAgo(110) },
   { id: 'm2', conversation_id: 'moving-chat', sender_id: 'jordan', content: 'Amazing, thank you! Could I help you with anything in exchange?', timestamp: minutesAgo(100) },

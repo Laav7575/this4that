@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
+import { CompletePostAction } from '../reviews/CompletePostAction';
+import { ReviewPrompt } from '../reviews/ReviewPrompt';
 import { ConfirmAction } from '../ui/ConfirmAction';
 import { Avatar, Button } from '../ui';
 import { HeaderIcon } from './Navigation';
@@ -10,8 +12,9 @@ import { theme } from '../../constants/theme';
 import { messageDay } from '../../services/messaging';
 import type { MessageRow, PostRow, ProfileRow } from '../../types/database';
 
-export function ChatView({ conversationId, person, post, messages, userId, draft, onDraft, onSend, sending, error, closed, onChangeClosed, onChangeCompleted,
+export function ChatView({ conversationId, person, post, messages, userId, draft, onDraft, onSend, sending, error, closed, onChangeClosed, onChangeCompleted, onCompleted,
   onProfile, onPost, onOpenPost, onRefresh, hasOlder, loadingOlder, onOlder }: {
+  onCompleted: (post: PostRow) => void;
   onChangeCompleted: (completed: boolean) => Promise<void>;
   closed: boolean; onChangeClosed: (closed: boolean) => Promise<void>;
   conversationId: string; person: ProfileRow | null; post: PostRow | null; messages: MessageRow[]; userId: string;
@@ -44,11 +47,11 @@ export function ChatView({ conversationId, person, post, messages, userId, draft
       <Text style={styles.caption}>{closed ? 'Conversation closed · History saved' : 'Active conversation'}</Text>
       <View style={styles.actionRow}>
         {!!post && post.author_id === userId && <View style={styles.actionItem}>
-          <ConfirmAction compact variant={post.completed_at ? 'secondary' : 'primary'} label={post.completed_at ? 'Reopen post' : 'Mark as complete'}
-            description={post.completed_at
-              ? `Make “${post.title}” active again. The conversation status will stay unchanged.`
-              : `Mark “${post.title}” as fulfilled. You can keep chatting and reopen the post later.`}
-            onConfirm={() => onChangeCompleted(!post.completed_at)} />
+          {post.completed_at ? <ConfirmAction compact label="Reopen post"
+            description={`Make “${post.title}” active again. The conversation status will stay unchanged.`}
+            onConfirm={() => onChangeCompleted(false)} /> : <CompletePostAction postId={post.id}
+              target={person ? { conversationId, postId: post.id, revieweeId: person.id, name: person.name } : undefined}
+              onCompleted={onCompleted} />}
         </View>}
         <View style={styles.actionItem}>
           <ConfirmAction compact label={closed ? 'Reopen conversation' : 'Close conversation'} disabled={sending}
@@ -59,6 +62,10 @@ export function ChatView({ conversationId, person, post, messages, userId, draft
         </View>
       </View>
     </View>
+    {!!post?.completed_at && !!person && <View style={{ marginHorizontal: 16 }}>
+      <ReviewPrompt key={`${post.id}:${person.id}`} conversationId={conversationId} postId={post.id}
+        revieweeId={person.id} reviewerId={userId} name={person.name} refreshKey={latest?.id} onProfile={onProfile} />
+    </View>}
     <ScrollView ref={scroll} style={styles.thread} contentContainerStyle={styles.threadContent} keyboardShouldPersistTaps="handled"
       scrollEventThrottle={100} onScroll={event => {
         const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
