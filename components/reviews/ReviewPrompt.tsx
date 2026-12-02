@@ -1,29 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Input } from '../ui';
 import { theme } from '../../constants/theme';
 import { reviewContext, submitReview, type ReviewTarget } from '../../services/reviews';
 import type { ReviewRow } from '../../types/database';
 
-export function ReviewPrompt({ conversationId, postId, revieweeId, reviewerId, name, refreshKey, onProfile }: ReviewTarget & {
-  reviewerId: string; name: string; refreshKey?: string; onProfile: () => void;
+export function ReviewPrompt({ conversationId, postId, revieweeId, reviewerId, name, refreshKey, onProfile, autoOpen = false }: ReviewTarget & {
+  reviewerId: string; name: string; refreshKey?: string; autoOpen?: boolean; onProfile: () => void;
 }) {
   const [state, setState] = useState<{ loading: boolean; eligible: boolean; existing: ReviewRow | null; error: string }>({ loading: true, eligible: false, existing: null, error: '' });
   const [open, setOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const generation = useRef(0);
-  useEffect(() => {
+  const prompted = useRef(false);
+  useFocusEffect(useCallback(() => {
     const version = ++generation.current;
     let active = true;
     const load = async () => {
       try {
         const result = await reviewContext({ conversationId, postId, revieweeId }, reviewerId);
-        if (active && generation.current === version) setState({ ...result, loading: false, error: '' });
+        if (active && generation.current === version) {
+          setState({ ...result, loading: false, error: '' });
+          if (autoOpen && result.eligible && !result.existing && !prompted.current) {
+            prompted.current = true;
+            setOpen(true);
+          }
+        }
       } catch (e) { if (active && generation.current === version) setState({ loading: false, eligible: false, existing: null, error: e instanceof Error ? e.message : 'Could not load review options.' }); }
     };
     void load();
     return () => { active = false; };
-  }, [conversationId, postId, revieweeId, reviewerId, refreshKey, retry]);
+  }, [conversationId, postId, revieweeId, reviewerId, refreshKey, retry, autoOpen]));
   return <View style={styles.prompt}>
     {state.loading ? <ActivityIndicator accessibilityLabel="Loading review options" /> : state.error ? <>
       <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text>
@@ -32,8 +40,8 @@ export function ReviewPrompt({ conversationId, postId, revieweeId, reviewerId, n
       <Text style={styles.body}>You rated {name} {state.existing.rating}/5 ★</Text>
       <Button label="View profile reviews" variant="secondary" onPress={onProfile} />
     </> : state.eligible ? <>
-      <Text style={styles.body}>Post completed. How was your exchange with {name}?</Text>
-      <Button label="Leave a review" onPress={() => setOpen(true)} />
+      <Text style={styles.body}>{autoOpen ? `${name} completed this exchange. Your rating and review are still needed.` : `Post completed. How was your exchange with ${name}?`}</Text>
+      <Button label={autoOpen ? "Rate your exchange" : "Leave a review"} onPress={() => setOpen(true)} />
     </> : <Text style={styles.caption}>Reviews unlock after both students have sent a message about a completed post.</Text>}
     {open && <ReviewForm name={name} target={{ conversationId, postId, revieweeId }} onCancel={() => setOpen(false)} onSubmitted={review => {
       generation.current += 1;

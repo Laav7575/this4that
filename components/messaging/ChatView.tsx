@@ -64,7 +64,7 @@ export function ChatView({ conversationId, person, post, messages, userId, draft
     </View>
     {!!post?.completed_at && !!person && <View style={{ marginHorizontal: 16 }}>
       <ReviewPrompt key={`${post.id}:${person.id}`} conversationId={conversationId} postId={post.id}
-        revieweeId={person.id} reviewerId={userId} name={person.name} refreshKey={latest?.id} onProfile={onProfile} />
+        autoOpen={post.author_id !== userId} revieweeId={person.id} reviewerId={userId} name={person.name} refreshKey={latest?.id} onProfile={onProfile} />
     </View>}
     <ScrollView ref={scroll} style={styles.thread} contentContainerStyle={styles.threadContent} keyboardShouldPersistTaps="handled"
       scrollEventThrottle={100} onScroll={event => {
