@@ -137,6 +137,7 @@ export async function sendMessage(conversationId: string, content: string) {
 }
 
 export async function setPostCompleted(id: string, completed: boolean) {
+  if (completed) throw new Error('Complete this post by publishing a rating and review.');
   if (DEMO) return demo.setPostCompleted(id, completed);
   const { data, error } = await getSupabase().rpc('set_post_completed', { target_id: id, completed });
   if (error) throw error;

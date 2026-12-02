@@ -6,6 +6,7 @@ import { theme } from '../../constants/theme';
 import type { ProfileStats } from '../../data/mockProfileStats';
 import type { PostRow } from '../../types/database';
 import type { ProfileWithMeta } from '../../services/profileData';
+import { ProfileReviews } from '../reviews/ProfileReviews';
 import { PostTypeIcon, VerifiedBadge } from './icons';
 import { memberSinceYear, timeAgo } from './format';
 
@@ -52,6 +53,8 @@ export function ProfileView({ profile, posts, stats, isSelf, onMessage, messageL
           <Text style={[styles.bio, styles.bioRow]}>{profile.bio}</Text>
         )}
       </View>
+
+      <ProfileReviews key={profile.id} userId={profile.id} />
 
       {SHOW_STATS && (
         <Card

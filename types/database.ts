@@ -6,6 +6,8 @@ export type ParticipantRow = { conversation_id: string; user_id: string }
 export type MessageRow = { id: string; conversation_id: string; sender_id: string; content: string; timestamp: string;
   /** Set on exchange notices: the post this part of the conversation is about. */
   post_id?: string | null }
+export type ReviewRow = { id: string; post_id: string | null; conversation_id: string | null; reviewer_id: string;
+  reviewee_id: string; rating: number; comment: string; post_title: string; created_at: string };
 type TermsAcceptanceRow = { user_id: string; terms_version: string; accepted_at: string };
 type Table<Row, Insert, Update> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] };
 export type ProfileInput = Pick<ProfileRow, 'name'> & Partial<Omit<ProfileRow, 'id' | 'name' | 'created_at'>>;
@@ -13,6 +15,7 @@ export type PostInput = Omit<PostRow, 'id' | 'author_id' | 'created_at' | 'searc
 export interface Database {
   public: {
     Tables: {
+      reviews: Table<ReviewRow, never, never>;
       terms_acceptances: Table<TermsAcceptanceRow, Pick<TermsAcceptanceRow, 'user_id' | 'terms_version'>, never>;
       profiles: Table<ProfileRow, ProfileInput & { id: string }, Partial<ProfileInput>>;
       posts: Table<PostRow, PostInput & { author_id: string }, Partial<PostInput>>;
@@ -27,6 +30,11 @@ export interface Database {
     };
     Views: { [_ in never]: never };
     Functions: {
+      get_completion_targets: { Args: { p_post_id: string }; Returns: { conversation_id: string; reviewee_id: string; name: string }[] };
+      complete_post_with_review: { Args: { p_conversation_id: string; p_post_id: string; p_reviewee_id: string; p_rating: number; p_comment: string }; Returns: PostRow };
+      can_review: { Args: { p_conversation_id: string; p_post_id: string; p_reviewee_id: string }; Returns: boolean };
+      submit_review: { Args: { p_conversation_id: string; p_post_id: string; p_reviewee_id: string; p_rating: number; p_comment: string }; Returns: ReviewRow };
+      get_review_summary: { Args: { p_user_id: string }; Returns: { review_count: number; average_rating: number | null }[] };
       set_post_completed: { Args: { target_id: string; completed: boolean }; Returns: PostRow };
       set_conversation_closed: { Args: { target_id: string; closed: boolean }; Returns: ConversationRow };
       create_conversation: { Args: { other_user_id: string; post_id?: string }; Returns: string };
