@@ -6,6 +6,12 @@
     "version": "1.0.0",
     "orientation": "default",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icons/this4that-logo.png",
+    "splash": {
+      "image": "./assets/icons/this4that-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F4F4F4"
+    },
     "platforms": [
       "ios",
       "android",
@@ -23,7 +29,8 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/icons/this4that-logo-bg.png"
     }
   }
 }

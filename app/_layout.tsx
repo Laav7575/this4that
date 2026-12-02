@@ -9,15 +9,17 @@ import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import type { Session } from '@supabase/supabase-js';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button } from '../components/ui';
-import { signOut } from '../services/auth';
+import { markProfilePromptCompleted, signOut } from '../services/auth';
 import { acceptTerms, checkTermsAcceptance } from '../services/terms';
 import { TermsAcceptanceContext } from '../lib/terms';
+import { ProfilePromptContext } from '../lib/onboarding';
 import { theme } from '../constants/theme';
 import { DEMO } from '../lib/demo';
 import { getSupabase, manageSupabaseSessionRefresh } from '../lib/supabase';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { expireSessionIfTooOld } from '../lib/sessionExpiry';
 import { PostHogProvider } from 'posthog-react-native';
+import { shouldPromptForProfile } from '../services/profileCompletion';
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
@@ -31,15 +33,17 @@ export default function RootLayout() {
   const email = session?.user.email;
   const name = session?.user.user_metadata?.name;
   const savedName = typeof name === 'string' ? name.trim() : '';
+  const profilePromptCompleted = session?.user.user_metadata?.profile_prompt_completed === true;
   const recovering = firstSegment === 'reset-password';
   const [onboarding, setOnboarding] = useState<{
     userId: string;
-    status: 'pending' | 'accepted' | 'error';
+    status: 'pending' | 'profile' | 'accepted' | 'error';
   }>();
   const [retry, setRetry] = useState(0);
   const [signOutError, setSignOutError] = useState(false);
   const status = onboarding?.userId === userId ? onboarding?.status : undefined;
-  const canEnter = DEMO || status === 'accepted';
+  const canEnter = DEMO || status === 'accepted' || status === 'profile';
+  const needsProfile = !DEMO && status === 'profile';
   const needsTerms = !DEMO && status === 'pending';
 
   useEffect(() => {
@@ -72,25 +76,52 @@ export default function RootLayout() {
   useEffect(() => {
     if (!userId || recovering) return;
     let active = true;
-    checkTermsAcceptance(userId, savedName, email).then(
-      accepted => { if (active) setOnboarding({ userId, status: accepted ? 'accepted' : 'pending' }); },
-      () => { if (active) setOnboarding({ userId, status: 'error' }); },
-    );
+    (async () => {
+      const accepted = await checkTermsAcceptance(userId, savedName, email);
+      if (!accepted) {
+        if (active) setOnboarding({ userId, status: 'pending' });
+        return;
+      }
+      const shouldPrompt = await shouldPromptForProfile(userId, profilePromptCompleted);
+      if (active) setOnboarding({
+        userId,
+        status: shouldPrompt ? 'profile' : 'accepted',
+      });
+    })().catch(() => {
+      if (active) setOnboarding({ userId, status: 'error' });
+    });
     return () => { active = false; };
-  }, [userId, savedName, email, recovering, retry]);
+  }, [userId, savedName, email, profilePromptCompleted, recovering, retry]);
 
   useEffect(() => {
-    if (!loaded || error) return;
-    if (firstSegment === undefined || firstSegment === 'login' || firstSegment === 'terms') {
-      if (canEnter) router.replace('/home');
-      else if (needsTerms && firstSegment !== 'terms') router.replace('/terms');
+    if (!loaded || error || recovering) return;
+    if (needsTerms && firstSegment !== 'terms') {
+      router.replace('/terms');
+    } else if (needsProfile && firstSegment === '(tabs)') {
+      router.push({ pathname: '/edit-profile', params: { prompt: '1' } });
+    } else if (needsProfile && firstSegment !== 'edit-profile') {
+      router.replace('/home');
+    } else if (canEnter && (firstSegment === undefined || firstSegment === 'login' || firstSegment === 'terms')) {
+      router.replace('/home');
     }
-  }, [canEnter, needsTerms, firstSegment, loaded, error]);
+  }, [canEnter, needsProfile, needsTerms, firstSegment, loaded, error, recovering]);
+
+  async function finishProfilePrompt(outcome: 'saved' | 'skipped') {
+    if (!userId) throw new Error('Sign in to complete your profile.');
+    if (outcome === 'saved') {
+      await markProfilePromptCompleted(session?.user.user_metadata ?? {});
+    }
+    setOnboarding({ userId, status: 'accepted' });
+  }
 
   async function saveAcceptance() {
     if (!userId) throw new Error('Sign in to accept the terms.');
     await acceptTerms(userId);
-    setOnboarding({ userId, status: 'accepted' });
+    const shouldPrompt = await shouldPromptForProfile(userId, profilePromptCompleted);
+    setOnboarding({
+      userId,
+      status: shouldPrompt ? 'profile' : 'accepted',
+    });
   }
 
   if ((!loaded && !error) || session === undefined || (userId && !recovering && status === undefined)) return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator accessibilityLabel="Loading" /></View>;
@@ -120,7 +151,7 @@ export default function RootLayout() {
       }}
       debug={__DEV__}
     >
-  <TermsAcceptanceContext.Provider value={saveAcceptance}><SafeAreaProvider><StatusBar style="dark" /><Stack screenOptions={{
+  <ProfilePromptContext.Provider value={finishProfilePrompt}><TermsAcceptanceContext.Provider value={saveAcceptance}><SafeAreaProvider><StatusBar style="dark" /><Stack screenOptions={{
     headerTintColor: theme.colors.text, headerStyle: { backgroundColor: theme.colors.surface },
     headerTitleStyle: { fontFamily: theme.typography.regular, fontSize: 15 }, contentStyle: { backgroundColor: theme.colors.background },
   }}>
@@ -140,8 +171,8 @@ export default function RootLayout() {
       <Stack.Screen name="post/new" options={{ title: 'New Post', headerBackTitle: 'Back' }} />
       <Stack.Screen name="chat/[id]" options={{ title: 'Chat', headerBackTitle: 'Messages' }} />
       <Stack.Screen name="user/[id]" options={{ title: 'Public Profile', headerBackTitle: 'Back' }} />
-      <Stack.Screen name="edit-profile" options={{ title: 'Edit Profile', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="edit-profile" options={{ title: 'Edit Profile' }} />
     </Stack.Protected>
-  </Stack></SafeAreaProvider></TermsAcceptanceContext.Provider>
+  </Stack></SafeAreaProvider></TermsAcceptanceContext.Provider></ProfilePromptContext.Provider>
   </PostHogProvider>);
 }

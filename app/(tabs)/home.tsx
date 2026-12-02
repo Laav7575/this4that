@@ -18,7 +18,7 @@ import { usePostHog } from 'posthog-react-native';
 import { Button, Input } from '../../components/ui';
 import { PostCard } from '../../components/posts/PostCard';
 import { MessageAuthorButton } from '../../components/messaging/MessageAuthorButton';
-import { AddPostButton } from '../../components/navigation/PrimaryNavigation';
+import { AddPostButton, BrandMark } from '../../components/navigation/PrimaryNavigation';
 import { theme } from '../../constants/theme';
 import { DEMO, DEMO_USER_ID } from '../../lib/demo';
 import { getSupabase } from '../../lib/supabase';
@@ -311,8 +311,9 @@ export default function Home() {
   // Messages and Profile are available in the bottom tabs.
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: 'This4That',
+      headerTitle: 'This4That',
       headerTitleAlign: 'center',
+      headerLeft: () => <BrandMark />,
       headerRight: () => <AddPostButton />,
     });
   }, [navigation]);
