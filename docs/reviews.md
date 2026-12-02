@@ -19,3 +19,9 @@ Run the app with `EXPO_PUBLIC_DEMO_MODE=1`. Open `/chat/baking-chat`, select Mar
 ## Scope
 
 Eligibility is based on a completed post and participation in a linked chat; it does not independently verify that an exchange occurred. The prompt currently follows the chat's current linked post. Reviews of earlier posts remain on profiles, but there is no separate past-exchange review inbox. Re-completing a reopened post reuses the existing immutable review for the selected student. Native device testing remains outstanding.
+
+## Reciprocal review prompt
+
+When a completed post belongs to the other student, opening its chat automatically opens the review form if the current student is eligible and has not reviewed yet. The chat keeps a “Rate your exchange” reminder if the form is dismissed. Returning to the screen refreshes eligibility and existing reviews. Publishing a reciprocal review does not change the owner's completion status or the conversation status.
+
+Demo: open `/chat/moving-chat` as Alex. Jordan owns the completed moving post, so Alex is prompted to review Jordan. Publish a rating and written review, then view Jordan's profile. The baking chat still covers owner completion.
